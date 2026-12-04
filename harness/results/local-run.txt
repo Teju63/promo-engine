@@ -1,0 +1,41 @@
+# Last full harness run while building (2026-12-04).
+# Environment: 2 vCPU sandbox; Postgres 16 + 2 uvicorn replicas + load generator on the same machine.
+# Chaos used KILL_CMD=pkill -9 on replica 2; abandoned-claim expiry used CLAIM_HOLD_MS=4000.
+
+oracle check: 3000 carts, mismatches=0, carts where greedy is wrong=389
+
+golden: 40/40 correct; greedy-wrong carts correct: 15/15
+
+scenarios:
+  PASS version replay (quote on v92 total 2600, replay 2600 match=True; now v93 prices 2900)
+  PASS exact spread + partial return (split [333, 333, 334], refund 666, second return -> 409)
+  PASS nth visit in month (totals per visit [1000, 1000, 800])
+  PASS draft simulation over last week's orders (9 orders, actual 13400, under draft 12000)
+
+determinism: 1000 quotes of one 30-line cart on 2 replicas -> 1 distinct result(s) PASS
+
+race: 200 concurrent redemptions via replicas ['r1', 'r2'] -> offer granted 1x, repriced+explained 199/199 PASS
+  idempotent re-post of winning quote -> 200, same order: True
+  after confirm, new quote excludes offer: True
+  pending order holds offer: True; cancel frees it immediately: True
+  abandoned order's claim expires after 4000 ms with no API call: True
+
+publish mid-load: 1865 quotes (v99: 850, v100: 1015), mixed-version quotes 0, A-priced after publish 0, errors 0, money errors 0; replayed 200 old quotes, mismatches 0 PASS
+
+chaos: SIGKILL http://localhost:8002 during 300 redemptions -> 205 succeeded, 95 failed (client saw the crash), leaked claims without an order: 0 PASS
+
+load: 6000 quotes in 30.0s (200 req/s target 200), 30 lines, 500 rules
+  latency from due time ms: p50 6.8  p95 17.1  p99 40.7  max 100.5
+  latency from send ms:     p50 6.7  p95 16.7  p99 40.4
+  search nodes p50 85 p95 293 max 1968; budget-capped searches 0; errors 0; money errors 0
+  p95 < 50 ms: PASS
+
+============================================================
+PASS  engine vs brute-force oracle            3.4s
+PASS  golden pack (40 carts)                  0.2s
+PASS  worked-example scenarios                0.0s
+PASS  determinism x1000                       7.6s
+PASS  once-per-30-days race x200              6.4s
+PASS  publish mid-load + replay x200          9.4s
+PASS  chaos: kill a replica                   2.2s
+PASS  load: p95 < 50 ms @ 200 rps            33.6s

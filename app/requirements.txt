@@ -1,0 +1,5 @@
+starlette==1.7.0
+uvicorn==0.54.0
+pydantic==2.13.5
+psycopg[binary]>=3.2,<4
+psycopg-pool>=3.2,<4
